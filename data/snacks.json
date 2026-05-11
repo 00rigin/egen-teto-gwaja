@@ -14,7 +14,7 @@
     { "id": "egen_02", "name": "바나나킥", "image": "assets/images/바나나킥.webp", "type": "egen" },
     { "id": "egen_03", "name": "메론킥", "image": "assets/images/메론킥.webp", "type": "egen" },
     { "id": "egen_04", "name": "웨하스", "image": "assets/images/웨하스.webp", "type": "egen" },
-    { "id": "egen_05", "name": "짱구", "image": "assets/images/짱구.webp", "type": "egen" },
+    { "id": "egen_05", "name": "빼빼로", "image": "assets/images/빼빼로.webp", "type": "egen" },
     { "id": "egen_06", "name": "홈런볼", "image": "assets/images/홈런볼.webp", "type": "egen" },
     { "id": "egen_07", "name": "오사쯔", "image": "assets/images/오사쯔.webp", "type": "egen" },
     { "id": "egen_08", "name": "꿀꽈베기", "image": "assets/images/꿀꽈베기.jpg", "type": "egen" },

@@ -4,8 +4,13 @@ import {
   buildResultShareUrl,
   buildShareText,
   shareResult,
+  copyToClipboard,
 } from '../lib/share.js';
 import { showToast } from '../lib/toast.js';
+
+const TIP_BANK = '카카오뱅크';
+const TIP_ACCOUNT = '3333-07-1794485';
+const TIP_HOLDER = '윤현준';
 
 const STORAGE_KEY_NAME = 'egen-teto:user-name';
 const STORAGE_KEY_TETO_COUNT = 'egen-teto:teto-count';
@@ -54,6 +59,15 @@ export function renderResult({ root, params, navigate }) {
       <button type="button" class="btn btn--block" data-action="share-link">결과 링크 공유</button>
       <button type="button" class="btn btn--block" data-action="restart">다시 하기</button>
     </div>
+    <aside class="page-result__tip" aria-label="개발자 후원 안내">
+      <p class="page-result__tip-title">개발자에게 커피 사주기</p>
+      <p class="page-result__tip-account">
+        <span class="page-result__tip-bank">${escapeHtml(TIP_BANK)}</span>
+        <span class="page-result__tip-number" data-role="tip-number">${escapeHtml(TIP_ACCOUNT)}</span>
+        <span class="page-result__tip-holder">${escapeHtml(TIP_HOLDER)}</span>
+      </p>
+      <button type="button" class="btn page-result__tip-copy" data-action="copy-account">계좌번호 복사</button>
+    </aside>
   `;
 
   const captureEl = section.querySelector('[data-role="capture"]');
@@ -61,6 +75,7 @@ export function renderResult({ root, params, navigate }) {
   const saveBtn = section.querySelector('[data-action="save-image"]');
   const shareBtn = section.querySelector('[data-action="share-link"]');
   const restartBtn = section.querySelector('[data-action="restart"]');
+  const copyAccountBtn = section.querySelector('[data-action="copy-account"]');
 
   saveBtn.addEventListener('click', () => {
     handleSaveImage({ captureEl, saveBtn, statusEl, name });
@@ -74,7 +89,26 @@ export function renderResult({ root, params, navigate }) {
     navigate('#/intro');
   });
 
+  copyAccountBtn.addEventListener('click', () => {
+    handleCopyAccount({ copyAccountBtn });
+  });
+
   root.appendChild(section);
+}
+
+async function handleCopyAccount({ copyAccountBtn }) {
+  if (copyAccountBtn.disabled) return;
+  copyAccountBtn.disabled = true;
+  try {
+    const ok = await copyToClipboard(TIP_ACCOUNT);
+    showToast(
+      ok
+        ? `계좌번호를 복사했어요. (${TIP_BANK} ${TIP_HOLDER})`
+        : '계좌번호 복사에 실패했어요.',
+    );
+  } finally {
+    copyAccountBtn.disabled = false;
+  }
 }
 
 async function handleShareLink({ shareBtn, statusEl, name, teto, egen }) {
