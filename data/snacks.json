@@ -1,0 +1,24 @@
+{
+  "snacks": [
+    { "id": "teto_01", "name": "포스틱", "image": "assets/images/포스틱.webp", "type": "teto" },
+    { "id": "teto_02", "name": "새우깡", "image": "assets/images/새우깡.webp", "type": "teto" },
+    { "id": "teto_03", "name": "포테이토칩", "image": "assets/images/포테이토칩.webp", "type": "teto" },
+    { "id": "teto_04", "name": "초코파이", "image": "assets/images/초코파이.webp", "type": "teto" },
+    { "id": "teto_05", "name": "꼬깔콘", "image": "assets/images/꼬깔콘.webp", "type": "teto" },
+    { "id": "teto_06", "name": "오징어집", "image": "assets/images/오징어집.webp", "type": "teto" },
+    { "id": "teto_07", "name": "스윙칩", "image": "assets/images/스윙칩.webp", "type": "teto" },
+    { "id": "teto_08", "name": "조청 유과", "image": "assets/images/조청유과.webp", "type": "teto" },
+    { "id": "teto_09", "name": "치토스", "image": "assets/images/치토스.webp", "type": "teto" },
+    { "id": "teto_10", "name": "썬칩", "image": "assets/images/썬칩.webp", "type": "teto" },
+    { "id": "egen_01", "name": "꼬북칩", "image": "assets/images/꼬북칩.webp", "type": "egen" },
+    { "id": "egen_02", "name": "바나나킥", "image": "assets/images/바나나킥.webp", "type": "egen" },
+    { "id": "egen_03", "name": "메론킥", "image": "assets/images/메론킥.webp", "type": "egen" },
+    { "id": "egen_04", "name": "웨하스", "image": "assets/images/웨하스.webp", "type": "egen" },
+    { "id": "egen_05", "name": "짱구", "image": "assets/images/짱구.webp", "type": "egen" },
+    { "id": "egen_06", "name": "홈런볼", "image": "assets/images/홈런볼.webp", "type": "egen" },
+    { "id": "egen_07", "name": "오사쯔", "image": "assets/images/오사쯔.webp", "type": "egen" },
+    { "id": "egen_08", "name": "꿀꽈베기", "image": "assets/images/꿀꽈베기.jpg", "type": "egen" },
+    { "id": "egen_09", "name": "죠리퐁", "image": "assets/images/죠리퐁.webp", "type": "egen" },
+    { "id": "egen_10", "name": "자가비", "image": "assets/images/자가비.webp", "type": "egen" }
+  ]
+}

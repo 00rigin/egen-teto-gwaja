@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>score.js 테스트</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        max-width: 800px;
+        margin: 24px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      .case {
+        margin: 12px 0;
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid #ddd;
+      }
+      .case--pass {
+        background: #e8f7ec;
+        border-color: #2e8540;
+      }
+      .case--fail {
+        background: #fdecec;
+        border-color: #c0392b;
+      }
+      .case__title {
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .case__detail {
+        font-size: 0.875rem;
+        color: #444;
+        white-space: pre-wrap;
+      }
+      .summary {
+        margin-top: 24px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>score.js 단위 테스트</h1>
+    <p>
+      모든 케이스가 PASS면 점수 계산 / 파라미터 파싱 / 코멘트 로직이
+      요구사항(합 100, 우세 성향 코멘트, 잘못된 입력 거부)을 충족합니다.
+    </p>
+    <div id="results"></div>
+    <div class="summary" id="summary"></div>
+
+    <script type="module">
+      import {
+        calcPercents,
+        parsePercents,
+        getDominanceComment,
+      } from '../js/lib/score.js';
+
+      const resultsEl = document.getElementById('results');
+      const summaryEl = document.getElementById('summary');
+
+      let pass = 0;
+      let fail = 0;
+
+      function record(title, ok, detail = '') {
+        const div = document.createElement('div');
+        div.className = `case case--${ok ? 'pass' : 'fail'}`;
+        div.innerHTML = `
+          <div class="case__title">${ok ? '✅ PASS' : '❌ FAIL'} — ${title}</div>
+          ${detail ? `<div class="case__detail">${detail}</div>` : ''}
+        `;
+        resultsEl.appendChild(div);
+        if (ok) pass += 1;
+        else fail += 1;
+      }
+
+      // --- calcPercents ---
+      (function testCalcPercentsBoundaries() {
+        const cases = [
+          [10, 0, 100, 0],
+          [0, 10, 0, 100],
+          [5, 5, 50, 50],
+          [7, 3, 70, 30],
+          [3, 7, 30, 70],
+        ];
+        for (const [tc, ec, expectTeto, expectEgen] of cases) {
+          const { teto, egen } = calcPercents(tc, ec);
+          record(
+            `calcPercents(${tc}, ${ec}) → 테토 ${expectTeto}% / 에겐 ${expectEgen}%`,
+            teto === expectTeto && egen === expectEgen,
+            `actual teto=${teto}, egen=${egen}`,
+          );
+        }
+      })();
+
+      (function testCalcPercentsAlwaysSum100() {
+        let allOk = true;
+        for (let t = 0; t <= 10; t += 1) {
+          const e = 10 - t;
+          const { teto, egen } = calcPercents(t, e);
+          if (teto + egen !== 100) {
+            allOk = false;
+            break;
+          }
+        }
+        record('calcPercents: teto + egen 항상 100', allOk);
+      })();
+
+      // --- parsePercents ---
+      (function testParsePercentsValid() {
+        const r = parsePercents('70', '30');
+        record(
+          'parsePercents: 정상 입력',
+          r !== null && r.teto === 70 && r.egen === 30,
+          JSON.stringify(r),
+        );
+      })();
+
+      (function testParsePercentsAcceptsZero() {
+        const r = parsePercents('0', '100');
+        record(
+          'parsePercents: 0/100 경계값 허용',
+          r !== null && r.teto === 0 && r.egen === 100,
+          JSON.stringify(r),
+        );
+      })();
+
+      (function testParsePercentsRejectsNonSum100() {
+        const r = parsePercents('60', '30');
+        record('parsePercents: 합이 100 아니면 거부', r === null);
+      })();
+
+      (function testParsePercentsRejectsNegative() {
+        const r = parsePercents('-10', '110');
+        record('parsePercents: 음수 거부', r === null);
+      })();
+
+      (function testParsePercentsRejectsOver100() {
+        const r = parsePercents('150', '-50');
+        record('parsePercents: 100 초과 거부', r === null);
+      })();
+
+      (function testParsePercentsRejectsNonNumeric() {
+        const r1 = parsePercents('abc', '30');
+        const r2 = parsePercents(undefined, undefined);
+        const r3 = parsePercents('', '');
+        const r4 = parsePercents('70.5', '29.5');
+        record(
+          'parsePercents: 비정수 / 빈 입력 거부',
+          r1 === null && r2 === null && r3 === null && r4 === null,
+        );
+      })();
+
+      // --- getDominanceComment ---
+      (function testCommentTetoDominant() {
+        const c = getDominanceComment({ teto: 70, egen: 30 }, '홍길동');
+        record(
+          'getDominanceComment: 테토 우세',
+          c.includes('테토') && c.includes('70') && c.includes('홍길동'),
+          c,
+        );
+      })();
+
+      (function testCommentEgenDominant() {
+        const c = getDominanceComment({ teto: 20, egen: 80 }, '홍길동');
+        record(
+          'getDominanceComment: 에겐 우세',
+          c.includes('에겐') && c.includes('80') && c.includes('홍길동'),
+          c,
+        );
+      })();
+
+      (function testCommentTie() {
+        const c = getDominanceComment({ teto: 50, egen: 50 }, '홍길동');
+        record(
+          'getDominanceComment: 동점',
+          c.includes('50') && c.includes('홍길동') && c.includes('중립'),
+          c,
+        );
+      })();
+
+      (function testCommentEmptyName() {
+        const c = getDominanceComment({ teto: 70, egen: 30 }, '');
+        record(
+          'getDominanceComment: 이름 없으면 "당신"',
+          c.includes('당신'),
+          c,
+        );
+      })();
+
+      summaryEl.textContent = `결과: PASS ${pass} / FAIL ${fail}`;
+      summaryEl.style.color = fail === 0 ? '#2e8540' : '#c0392b';
+    </script>
+  </body>
+</html>

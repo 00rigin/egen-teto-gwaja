@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pairing.js 테스트</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        max-width: 800px;
+        margin: 24px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      .case {
+        margin: 12px 0;
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid #ddd;
+      }
+      .case--pass {
+        background: #e8f7ec;
+        border-color: #2e8540;
+      }
+      .case--fail {
+        background: #fdecec;
+        border-color: #c0392b;
+      }
+      .case__title {
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .case__detail {
+        font-size: 0.875rem;
+        color: #444;
+        white-space: pre-wrap;
+      }
+      .summary {
+        margin-top: 24px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>pairing.js 단위 테스트</h1>
+    <p>
+      각 케이스가 모두 PASS면 셔플/페어링 로직이 요구사항(테토1:에겐1, 10라운드,
+      좌/우 무작위)을 충족합니다.
+    </p>
+    <div id="results"></div>
+    <div class="summary" id="summary"></div>
+
+    <script type="module">
+      import { shuffle, splitByType, buildRounds, ROUND_COUNT } from '../js/lib/pairing.js';
+      import { loadSnacks } from '../js/data/snacks.js';
+
+      const resultsEl = document.getElementById('results');
+      const summaryEl = document.getElementById('summary');
+
+      let pass = 0;
+      let fail = 0;
+
+      function record(title, ok, detail = '') {
+        const div = document.createElement('div');
+        div.className = `case case--${ok ? 'pass' : 'fail'}`;
+        div.innerHTML = `
+          <div class="case__title">${ok ? '✅ PASS' : '❌ FAIL'} — ${title}</div>
+          ${detail ? `<div class="case__detail">${detail}</div>` : ''}
+        `;
+        resultsEl.appendChild(div);
+        if (ok) pass += 1;
+        else fail += 1;
+      }
+
+      // 결정적 RNG (선형 합동 생성기) — 테스트 재현 가능
+      function seededRng(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s * 1664525 + 1013904223) >>> 0;
+          return s / 0x100000000;
+        };
+      }
+
+      function makeFixture(prefix, type, n) {
+        return Array.from({ length: n }, (_, i) => ({
+          id: `${prefix}_${String(i + 1).padStart(2, '0')}`,
+          name: `${prefix} ${i + 1}`,
+          image: `assets/images/${prefix}_${i + 1}.webp`,
+          type,
+        }));
+      }
+
+      const fixture = [
+        ...makeFixture('teto', 'teto', 10),
+        ...makeFixture('egen', 'egen', 10),
+      ];
+
+      // --- shuffle ---
+      (function testShuffleNonMutating() {
+        const input = [1, 2, 3, 4, 5];
+        const snapshot = input.slice();
+        shuffle(input, seededRng(1));
+        record(
+          'shuffle: 입력 배열을 변경하지 않는다',
+          JSON.stringify(input) === JSON.stringify(snapshot),
+          `before=${JSON.stringify(snapshot)} / after=${JSON.stringify(input)}`,
+        );
+      })();
+
+      (function testShufflePreservesElements() {
+        const input = [1, 2, 3, 4, 5];
+        const out = shuffle(input, seededRng(42)).slice().sort();
+        const ok = JSON.stringify(out) === JSON.stringify([1, 2, 3, 4, 5]);
+        record('shuffle: 원소 집합이 보존된다', ok, `sorted=${JSON.stringify(out)}`);
+      })();
+
+      (function testShuffleSeedDeterministic() {
+        const input = [1, 2, 3, 4, 5, 6, 7, 8];
+        const a = shuffle(input, seededRng(123));
+        const b = shuffle(input, seededRng(123));
+        record(
+          'shuffle: 같은 시드는 같은 결과',
+          JSON.stringify(a) === JSON.stringify(b),
+          `a=${JSON.stringify(a)} / b=${JSON.stringify(b)}`,
+        );
+      })();
+
+      // --- splitByType ---
+      (function testSplitByType() {
+        const { teto, egen } = splitByType(fixture);
+        const ok =
+          teto.length === 10 &&
+          egen.length === 10 &&
+          teto.every((s) => s.type === 'teto') &&
+          egen.every((s) => s.type === 'egen');
+        record('splitByType: type별로 정확히 분리', ok, `teto=${teto.length}, egen=${egen.length}`);
+      })();
+
+      // --- buildRounds (fixture) ---
+      (function testBuildRoundsCount() {
+        const rounds = buildRounds(fixture, seededRng(7));
+        record(
+          `buildRounds: 정확히 ${ROUND_COUNT} 라운드`,
+          rounds.length === ROUND_COUNT,
+          `length=${rounds.length}`,
+        );
+      })();
+
+      (function testBuildRoundsPairTypes() {
+        const rounds = buildRounds(fixture, seededRng(7));
+        const allValidPair = rounds.every((r) => {
+          const types = [r.left.type, r.right.type].sort().join(',');
+          return types === 'egen,teto';
+        });
+        record('buildRounds: 모든 라운드가 테토1 vs 에겐1 페어', allValidPair);
+      })();
+
+      (function testBuildRoundsNoDuplicates() {
+        const rounds = buildRounds(fixture, seededRng(7));
+        const ids = rounds.flatMap((r) => [r.left.id, r.right.id]);
+        const unique = new Set(ids);
+        record(
+          'buildRounds: 같은 과자가 중복 등장하지 않는다',
+          unique.size === ids.length,
+          `total=${ids.length}, unique=${unique.size}`,
+        );
+      })();
+
+      (function testBuildRoundsLeftRightRandomized() {
+        // 다양한 시드로 호출 시 좌/우 모두에 테토가 등장해야 함
+        let tetoOnLeftCount = 0;
+        let tetoOnRightCount = 0;
+        for (let seed = 1; seed <= 50; seed += 1) {
+          const rounds = buildRounds(fixture, seededRng(seed));
+          for (const r of rounds) {
+            if (r.left.type === 'teto') tetoOnLeftCount += 1;
+            else tetoOnRightCount += 1;
+          }
+        }
+        const total = tetoOnLeftCount + tetoOnRightCount;
+        const leftRatio = tetoOnLeftCount / total;
+        // 50 시드 × 10 라운드 = 500 샘플. 0.4~0.6 사이면 충분히 균형
+        const ok = leftRatio > 0.4 && leftRatio < 0.6;
+        record(
+          'buildRounds: 좌/우 위치가 라운드별로 무작위',
+          ok,
+          `테토 좌측 비율=${(leftRatio * 100).toFixed(1)}% (n=${total})`,
+        );
+      })();
+
+      (function testBuildRoundsSeedReproducible() {
+        const a = buildRounds(fixture, seededRng(99));
+        const b = buildRounds(fixture, seededRng(99));
+        const eq = JSON.stringify(a) === JSON.stringify(b);
+        record('buildRounds: 같은 시드는 같은 라운드 구성', eq);
+      })();
+
+      (function testBuildRoundsThrowsWhenInsufficient() {
+        const small = [
+          ...makeFixture('teto', 'teto', 9),
+          ...makeFixture('egen', 'egen', 10),
+        ];
+        let threw = false;
+        try {
+          buildRounds(small, seededRng(1));
+        } catch (e) {
+          threw = true;
+        }
+        record('buildRounds: 데이터 부족 시 예외', threw);
+      })();
+
+      // --- 실제 snacks.json 검증 (네트워크 fetch) ---
+      (async function testWithRealData() {
+        try {
+          const snacks = await loadSnacks();
+          const ok =
+            snacks.length === 20 &&
+            snacks.filter((s) => s.type === 'teto').length === 10 &&
+            snacks.filter((s) => s.type === 'egen').length === 10;
+          record(
+            'snacks.json: 테토 10 + 에겐 10 = 20개',
+            ok,
+            `total=${snacks.length}`,
+          );
+
+          const rounds = buildRounds(snacks);
+          const idsOk = rounds.every(
+            (r) => r.left.id && r.right.id && r.left.id !== r.right.id,
+          );
+          record(
+            '실데이터 buildRounds: 라운드 생성 성공',
+            rounds.length === 10 && idsOk,
+          );
+        } catch (e) {
+          record('snacks.json 로드/실데이터 테스트', false, String(e));
+        } finally {
+          summaryEl.textContent = `결과: PASS ${pass} / FAIL ${fail}`;
+          summaryEl.style.color = fail === 0 ? '#2e8540' : '#c0392b';
+        }
+      })();
+    </script>
+  </body>
+</html>

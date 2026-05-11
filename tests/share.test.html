@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>share.js 테스트</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        max-width: 800px;
+        margin: 24px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      .case {
+        margin: 12px 0;
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid #ddd;
+      }
+      .case--pass {
+        background: #e8f7ec;
+        border-color: #2e8540;
+      }
+      .case--fail {
+        background: #fdecec;
+        border-color: #c0392b;
+      }
+      .case__title {
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .case__detail {
+        font-size: 0.875rem;
+        color: #444;
+        white-space: pre-wrap;
+      }
+      .summary {
+        margin-top: 24px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>share.js 단위 테스트</h1>
+    <p>
+      결과 공유 URL 빌드 / 공유 텍스트 / 클립보드 폴백 / Web Share API 분기를
+      검증합니다.
+    </p>
+    <div id="results"></div>
+    <div class="summary" id="summary"></div>
+
+    <script type="module">
+      import {
+        buildResultShareUrl,
+        buildShareText,
+        canUseWebShare,
+        shareResult,
+        copyToClipboard,
+      } from '../js/lib/share.js';
+      import { parsePercents } from '../js/lib/score.js';
+
+      const resultsEl = document.getElementById('results');
+      const summaryEl = document.getElementById('summary');
+
+      let pass = 0;
+      let fail = 0;
+
+      function record(title, ok, detail = '') {
+        const div = document.createElement('div');
+        div.className = 'case case--' + (ok ? 'pass' : 'fail');
+        const titleEl = document.createElement('div');
+        titleEl.className = 'case__title';
+        titleEl.textContent = (ok ? 'PASS' : 'FAIL') + ' - ' + title;
+        div.appendChild(titleEl);
+        if (detail) {
+          const detailEl = document.createElement('div');
+          detailEl.className = 'case__detail';
+          detailEl.textContent = detail;
+          div.appendChild(detailEl);
+        }
+        resultsEl.appendChild(div);
+        if (ok) pass += 1;
+        else fail += 1;
+      }
+
+      // 라우터 parseHash 동등 구현 (router.js에서 비공개 함수이므로 테스트용 재구현)
+      function parseHashLikeRouter(rawHash) {
+        const hash = rawHash || '#/intro';
+        const [pathPart, queryPart = ''] = hash.split('?');
+        const params = {};
+        if (queryPart) {
+          for (const pair of queryPart.split('&')) {
+            if (!pair) continue;
+            const [key, value = ''] = pair.split('=');
+            params[decodeURIComponent(key)] = decodeURIComponent(value);
+          }
+        }
+        return { path: pathPart, params };
+      }
+
+      // --- buildResultShareUrl ---
+      (function testBuildBasicUrl() {
+        const url = buildResultShareUrl({
+          name: '홍길동',
+          teto: 70,
+          egen: 30,
+          base: 'https://example.com/app/',
+        });
+        const ok =
+          url ===
+          'https://example.com/app/#/result?name=' +
+            encodeURIComponent('홍길동') +
+            '&teto=70&egen=30';
+        record('buildResultShareUrl: 한글 이름 인코딩', ok, 'actual=' + url);
+      })();
+
+      (function testBuildOmitsEmptyName() {
+        const url = buildResultShareUrl({
+          name: '',
+          teto: 50,
+          egen: 50,
+          base: 'https://x.test/',
+        });
+        record(
+          'buildResultShareUrl: 빈 이름은 name 파라미터 생략',
+          url === 'https://x.test/#/result?teto=50&egen=50',
+          'actual=' + url,
+        );
+      })();
+
+      (function testBuildOmitsWhitespaceName() {
+        const url = buildResultShareUrl({
+          name: '   ',
+          teto: 0,
+          egen: 100,
+          base: 'https://x.test/',
+        });
+        record(
+          'buildResultShareUrl: 공백뿐인 이름도 생략',
+          url === 'https://x.test/#/result?teto=0&egen=100',
+          'actual=' + url,
+        );
+      })();
+
+      (function testBuildEscapesSpecialChars() {
+        const url = buildResultShareUrl({
+          name: 'a&b=c?d#e',
+          teto: 60,
+          egen: 40,
+          base: 'https://x.test/',
+        });
+        const expectedName = encodeURIComponent('a&b=c?d#e');
+        record(
+          'buildResultShareUrl: URL 특수문자 인코딩',
+          url ===
+            'https://x.test/#/result?name=' +
+              expectedName +
+              '&teto=60&egen=40',
+          'actual=' + url,
+        );
+      })();
+
+      (function testBuildUsesWindowLocationByDefault() {
+        const url = buildResultShareUrl({
+          name: '테스터',
+          teto: 80,
+          egen: 20,
+        });
+        const expectedPrefix =
+          window.location.origin + window.location.pathname + '#/result?';
+        record(
+          'buildResultShareUrl: base 미지정 시 location.origin+pathname 사용',
+          url.startsWith(expectedPrefix),
+          'actual=' + url,
+        );
+      })();
+
+      // --- 라운드트립: 빌드 → 라우터 파싱 → parsePercents 결과 일치 ---
+      (function testRoundtripWithRouterParse() {
+        const cases = [
+          { name: '홍길동', teto: 70, egen: 30 },
+          { name: '에겐', teto: 0, egen: 100 },
+          { name: '테토', teto: 100, egen: 0 },
+          { name: 'Jun-Yun Lee', teto: 50, egen: 50 },
+          { name: 'a b c', teto: 40, egen: 60 },
+          { name: '특수&문자=?#', teto: 30, egen: 70 },
+        ];
+        let allOk = true;
+        const failDetails = [];
+        for (const c of cases) {
+          const url = buildResultShareUrl({ ...c, base: 'https://x.test/' });
+          // 라우터는 location.hash만 받으므로 hash 부분만 추출
+          const hash = url.substring(url.indexOf('#'));
+          const { path, params } = parseHashLikeRouter(hash);
+          const parsed = parsePercents(params.teto, params.egen);
+          const matches =
+            path === '#/result' &&
+            params.name === c.name &&
+            parsed !== null &&
+            parsed.teto === c.teto &&
+            parsed.egen === c.egen;
+          if (!matches) {
+            allOk = false;
+            failDetails.push(
+              JSON.stringify({ input: c, hash, params, parsed }),
+            );
+          }
+        }
+        record(
+          'roundtrip: 빌드한 URL을 라우터/스코어 파서로 복원',
+          allOk,
+          failDetails.join('\n'),
+        );
+      })();
+
+      // --- buildShareText ---
+      (function testShareTextWithName() {
+        const text = buildShareText({ name: '홍길동', teto: 70, egen: 30 });
+        record(
+          'buildShareText: 이름 포함',
+          text.includes('홍길동') && text.includes('70') && text.includes('30'),
+          text,
+        );
+      })();
+
+      (function testShareTextWithoutName() {
+        const text = buildShareText({ name: '', teto: 50, egen: 50 });
+        record(
+          'buildShareText: 이름 없으면 "나"',
+          text.includes('나') && text.includes('50'),
+          text,
+        );
+      })();
+
+      // --- canUseWebShare ---
+      (function testCanUseWebShare() {
+        const expected = typeof navigator.share === 'function';
+        record(
+          'canUseWebShare: navigator.share 함수 여부에 따라 분기',
+          canUseWebShare() === expected,
+          'expected=' + expected + ', actual=' + canUseWebShare(),
+        );
+      })();
+
+      // --- shareResult: navigator.share 모킹 ---
+      function withMockedNavigatorShare(fn, body) {
+        const desc = Object.getOwnPropertyDescriptor(navigator, 'share');
+        try {
+          Object.defineProperty(navigator, 'share', {
+            value: fn,
+            configurable: true,
+            writable: true,
+          });
+          return body();
+        } finally {
+          if (desc) {
+            Object.defineProperty(navigator, 'share', desc);
+          } else {
+            try {
+              delete navigator.share;
+            } catch (_e) {
+              Object.defineProperty(navigator, 'share', {
+                value: undefined,
+                configurable: true,
+                writable: true,
+              });
+            }
+          }
+        }
+      }
+
+      (async function testShareNative() {
+        let received = null;
+        const result = await withMockedNavigatorShare(
+          (data) => {
+            received = data;
+            return Promise.resolve();
+          },
+          () =>
+            shareResult({
+              url: 'https://x.test/#/result?teto=70&egen=30',
+              text: '안녕',
+            }),
+        );
+        record(
+          'shareResult: Web Share API 호출되면 native 반환',
+          result.method === 'native' &&
+            received &&
+            received.url === 'https://x.test/#/result?teto=70&egen=30' &&
+            received.text === '안녕',
+          JSON.stringify({ result, received }),
+        );
+      })();
+
+      (async function testShareCancelled() {
+        const result = await withMockedNavigatorShare(
+          () => {
+            const err = new Error('cancelled');
+            err.name = 'AbortError';
+            return Promise.reject(err);
+          },
+          () =>
+            shareResult({
+              url: 'https://x.test/#/result?teto=70&egen=30',
+            }),
+        );
+        record(
+          'shareResult: AbortError는 cancelled로 분기',
+          result.method === 'cancelled',
+          JSON.stringify(result),
+        );
+      })();
+
+      (async function testShareFallsBackToClipboard() {
+        // navigator.share가 일반 오류로 실패 → 클립보드 폴백
+        const result = await withMockedNavigatorShare(
+          () => Promise.reject(new Error('something went wrong')),
+          () =>
+            shareResult({ url: 'https://x.test/#/result?teto=70&egen=30' }),
+        );
+        // 환경에 따라 clipboard 또는 failed가 될 수 있음
+        record(
+          'shareResult: 일반 오류 시 클립보드 또는 failed로 폴백 (cancelled 아님)',
+          result.method === 'clipboard' || result.method === 'failed',
+          JSON.stringify(result),
+        );
+      })();
+
+      (async function testShareWithoutWebShare() {
+        // navigator.share가 없으면 바로 클립보드로
+        const result = await withMockedNavigatorShare(undefined, () =>
+          shareResult({ url: 'https://x.test/#/result?teto=70&egen=30' }),
+        );
+        record(
+          'shareResult: navigator.share 없음 → 클립보드/실패',
+          result.method === 'clipboard' || result.method === 'failed',
+          JSON.stringify(result),
+        );
+      })();
+
+      (async function testShareNoUrl() {
+        const result = await shareResult({});
+        record(
+          'shareResult: url 없으면 failed',
+          result.method === 'failed',
+          JSON.stringify(result),
+        );
+      })();
+
+      // --- copyToClipboard ---
+      (async function testCopyToClipboardSmoke() {
+        // 단순히 호출이 성공/실패 boolean을 반환하는지 확인
+        const r = await copyToClipboard('hello');
+        record(
+          'copyToClipboard: boolean 반환',
+          typeof r === 'boolean',
+          'actual=' + r,
+        );
+      })();
+
+      // 비동기 테스트가 끝난 뒤 요약 갱신
+      setTimeout(() => {
+        summaryEl.textContent = '결과: PASS ' + pass + ' / FAIL ' + fail;
+        summaryEl.style.color = fail === 0 ? '#2e8540' : '#c0392b';
+      }, 100);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>capture.js 테스트</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        max-width: 800px;
+        margin: 24px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      .case {
+        margin: 12px 0;
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid #ddd;
+      }
+      .case--pass {
+        background: #e8f7ec;
+        border-color: #2e8540;
+      }
+      .case--fail {
+        background: #fdecec;
+        border-color: #c0392b;
+      }
+      .case__title {
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .case__detail {
+        font-size: 0.875rem;
+        color: #444;
+        white-space: pre-wrap;
+      }
+      .summary {
+        margin-top: 24px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>capture.js 단위 테스트</h1>
+    <p>
+      파일명 sanitize / 빌드 로직이 OS 예약 문자와 빈 입력을 안전하게 처리하는지 확인합니다.
+    </p>
+    <div id="results"></div>
+    <div class="summary" id="summary"></div>
+
+    <script type="module">
+      import {
+        sanitizeForFileName,
+        buildResultFileName,
+      } from '../js/lib/capture.js';
+
+      const resultsEl = document.getElementById('results');
+      const summaryEl = document.getElementById('summary');
+
+      let pass = 0;
+      let fail = 0;
+
+      function record(title, ok, detail = '') {
+        const div = document.createElement('div');
+        div.className = 'case case--' + (ok ? 'pass' : 'fail');
+        const titleEl = document.createElement('div');
+        titleEl.className = 'case__title';
+        titleEl.textContent = (ok ? 'PASS' : 'FAIL') + ' - ' + title;
+        div.appendChild(titleEl);
+        if (detail) {
+          const detailEl = document.createElement('div');
+          detailEl.className = 'case__detail';
+          detailEl.textContent = detail;
+          div.appendChild(detailEl);
+        }
+        resultsEl.appendChild(div);
+        if (ok) pass += 1;
+        else fail += 1;
+      }
+
+      (function testSanitizePassesKorean() {
+        const got = sanitizeForFileName('홍길동');
+        record('sanitize: 한글 이름 그대로 통과', got === '홍길동', 'actual=' + got);
+      })();
+
+      (function testSanitizeTrims() {
+        const got = sanitizeForFileName('  홍길동  ');
+        record('sanitize: 양쪽 공백 trim', got === '홍길동', 'actual=' + got);
+      })();
+
+      (function testSanitizeRemovesPathChars() {
+        const input = 'a/b' + String.fromCharCode(0x5c) + 'c:d';
+        const got = sanitizeForFileName(input);
+        record('sanitize: 경로 문자 제거', got === 'abcd', 'actual=' + got);
+      })();
+
+      (function testSanitizeRemovesReservedChars() {
+        const got = sanitizeForFileName('a*b?c"d<e>f|g');
+        record('sanitize: 윈도우 예약 문자 제거', got === 'abcdefg', 'actual=' + got);
+      })();
+
+      (function testSanitizeRemovesControlChars() {
+        const input = 'name' + String.fromCharCode(0) + 'evil';
+        const got = sanitizeForFileName(input);
+        record('sanitize: 제어 문자 제거', got === 'nameevil', 'actual=' + JSON.stringify(got));
+      })();
+
+      (function testSanitizeKeepsSpacesAndDashes() {
+        const got = sanitizeForFileName('Jun-Yun Lee');
+        record('sanitize: 공백·하이픈은 유지', got === 'Jun-Yun Lee', 'actual=' + got);
+      })();
+
+      (function testSanitizeNullish() {
+        const ok =
+          sanitizeForFileName(null) === '' && sanitizeForFileName(undefined) === '';
+        record('sanitize: null/undefined → 빈 문자열', ok);
+      })();
+
+      (function testBuildResultFileName() {
+        const got = buildResultFileName('홍길동');
+        record(
+          'buildResultFileName: 정상 이름',
+          got === '홍길동_egen_teto_result.png',
+          'actual=' + got,
+        );
+      })();
+
+      (function testBuildResultFileNameFallback() {
+        const got = buildResultFileName('');
+        record(
+          'buildResultFileName: 빈 이름 → result fallback',
+          got === 'result_egen_teto_result.png',
+          'actual=' + got,
+        );
+      })();
+
+      (function testBuildResultFileNameSanitizes() {
+        const got = buildResultFileName('a/b:c');
+        record(
+          'buildResultFileName: 위험 문자 제거 후 조합',
+          got === 'abc_egen_teto_result.png',
+          'actual=' + got,
+        );
+      })();
+
+      (function testBuildResultFileNameOnlyInvalid() {
+        const got = buildResultFileName('////');
+        record(
+          'buildResultFileName: 모두 제거되면 result fallback',
+          got === 'result_egen_teto_result.png',
+          'actual=' + got,
+        );
+      })();
+
+      summaryEl.textContent = '결과: PASS ' + pass + ' / FAIL ' + fail;
+      summaryEl.style.color = fail === 0 ? '#2e8540' : '#c0392b';
+    </script>
+  </body>
+</html>
