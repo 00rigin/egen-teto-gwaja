@@ -31,7 +31,9 @@ export async function shareResult({ url, text, title = SHARE_TITLE } = {}) {
 
   if (canUseWebShare()) {
     try {
-      await navigator.share({ title, text, url });
+      // text는 일부 수신 앱(메시지/메모 등)이 url과 한 문자열로 합쳐 전달하여
+      // 링크가 깨지는 사례가 있어 의도적으로 제외한다.
+      await navigator.share({ title, url });
       return { method: 'native' };
     } catch (err) {
       if (isAbortError(err)) {

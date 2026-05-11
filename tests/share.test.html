@@ -286,12 +286,13 @@
               text: '안녕',
             }),
         );
+        // text 필드는 일부 수신 앱이 url과 합쳐 깨뜨리므로 의도적으로 제외함
         record(
-          'shareResult: Web Share API 호출되면 native 반환',
+          'shareResult: Web Share API 호출 시 url만 전달 (text는 제외)',
           result.method === 'native' &&
             received &&
             received.url === 'https://x.test/#/result?teto=70&egen=30' &&
-            received.text === '안녕',
+            received.text === undefined,
           JSON.stringify({ result, received }),
         );
       })();
